@@ -21,6 +21,13 @@ repositories.
 A host with no enabled repository now sends `"repo": ""` instead of
 `"repo": null`. The server stores both as an empty string.
 
+The client no longer reports a stored check-in as failed when
+`CURL_OPTIONS` lacks `--silent`. Since 0.3.0 it read curl's progress
+meter as a reply from the server ("did not store the check-in (HTTP
+200)"). curl's own messages (progress meter, `--verbose` output, errors)
+are now kept apart from the server's reply and passed on to stderr, so
+`CURL_OPTIONS` can still be used to diagnose problems.
+
 Nothing changes in `samdrucker.php` or in the database. Packagers: drop
 `jo` from the client's RUN_DEPENDS.
 

@@ -43,6 +43,7 @@ if [ -r /usr/local/etc/samdrucker/samdrucker.conf ]; then
   . /usr/local/etc/samdrucker/samdrucker.conf
 fi
 
+CAT="/bin/cat"
 CURL="/usr/local/bin/curl"
 CUT="/usr/bin/cut"
 FLUA="/usr/libexec/flua"
@@ -165,21 +166,39 @@ fi
 # know whether the check-in worked, so drop that option if it is there.
 curl_options=$(echo "$CURL_OPTIONS" | $SED -E 's/(^|[[:space:]])(--output|-o)[[:space:]]+[^[:space:]]+//g')
 
+# curl's stdout is the server's reply, which says whether the check-in
+# was stored. curl's stderr is kept apart from it, in a file: it holds
+# curl's own messages, including whatever CURL_OPTIONS asks for, such as
+# the progress meter (no --silent) or --verbose output. Before, the two
+# were mixed, and a progress meter looked like a reply from the server.
+curl_stderr=$(mktemp /tmp/SamDrucker.curl.XXXXXX) || fail "cannot create a temporary file"
+
 # --write-out appends the HTTP status code as a last line of its own.
 # --show-error keeps curl's own error message, even with --silent.
 reply=$($CURL $curl_options --show-error --write-out '\n%{http_code}' \
-              --data-urlencode ${SAMDRUCKER_ARG}@${payload} $SAMDRUCKER_URL 2>&1)
+              --data-urlencode ${SAMDRUCKER_ARG}@${payload} $SAMDRUCKER_URL 2> "$curl_stderr")
 curl_rc=$?
+curl_messages=$($CAT "$curl_stderr")
+rm -f "$curl_stderr"
+
+# Pass curl's messages on to stderr, so they reach the daily mail from
+# periodic(8), or the terminal, for whoever is diagnosing a problem.
+if [ -n "$curl_messages" ]; then
+  echo "$curl_messages" >&2
+fi
+
+if [ $curl_rc -ne 0 ]; then
+  # curl's error message is its last line, after any progress meter
+  curl_error=$(echo "$curl_messages" | $TAIL -n 1 | $TR -s '[:space:]' ' ' | $CUT -c 1-300)
+  curl_error=${curl_error% }
+  fail "curl could not post to $SAMDRUCKER_URL (exit $curl_rc): $curl_error"
+fi
 
 http_code=$(echo "$reply" | $TAIL -n 1)
 # the reply without the status line, as one line, at most 300 characters
 body=$(echo "$reply" | $SED '$d' | $TR -s '[:space:]' ' ' | $CUT -c 1-300)
 body=${body# }
 body=${body% }
-
-if [ $curl_rc -ne 0 ]; then
-  fail "curl could not post to $SAMDRUCKER_URL (exit $curl_rc): $body"
-fi
 
 # samdrucker.php replies with an empty body when it stores the check-in,
 # and prints a message when the JSON is invalid or the database fails,

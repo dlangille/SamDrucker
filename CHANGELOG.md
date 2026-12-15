@@ -5,7 +5,7 @@
 Any changes to the `host` table with automatically update the `date_updated`
 field. See `update_date_updated` in `PostgreSQL/database-postgresql.sql`.
 
-## Unreleased
+## 0.3.3
 
 The client no longer needs `jo` (issue #7). `samdrucker.sh` now builds
 the whole payload with `flua`, from the base system, which it already
